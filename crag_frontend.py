@@ -1,5 +1,6 @@
 import streamlit as st
 import requests
+import uuid
 
 # Set up the page
 st.set_page_config(page_title="AI Research Assistant", page_icon="🧠", layout="wide")
@@ -7,6 +8,9 @@ st.title("🧠 AI Research Assistant (CRAG)")
 
 # The address of your FastAPI server
 API_URL = "http://127.0.0.1:8000"
+
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = str(uuid.uuid4())
 
 # --- SIDEBAR: FILE UPLOADER ---
 with st.sidebar:
@@ -59,7 +63,7 @@ if prompt := st.chat_input("Ask a question about your documents, or search the w
     with st.chat_message("assistant"):
         payload = {
             "query": prompt, 
-            "thread_id": "session_1"
+            "thread_id": st.session_state.thread_id
         }
         
         try:

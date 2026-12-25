@@ -1,15 +1,17 @@
-# Environments
+# Virtual environments
+.venv/
 venv/
-blog_env/
-venv_chatbot/
 env/
 
-# Environment Variables
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
 
-# Python Cache
+# Python cache
 __pycache__/
-*.pyc
+*.py[cod]
 
-# Jupyter Notebook Checkpoints
+# Jupyter
 .ipynb_checkpoints/

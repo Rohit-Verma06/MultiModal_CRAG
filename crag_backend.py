@@ -288,9 +288,6 @@ async def evaluator(state : cragstate)->dict:
 
 
 def check_condition(state: cragstate)->Literal["Research" , "Refine"]:
-    global GLOBAL_VECTOR_STORE
-    if(not GLOBAL_VECTOR_STORE):
-        return "Refine"
     correct_docs = state.get("correct_docs" , [])
     # ambigous_docs = state.get("ambigous_docs" , [])
     correct_images = state.get("correct_images" ,[])
@@ -386,12 +383,7 @@ async def refine(state : cragstate)->dict:
 
 
 async def generate(state : cragstate)->dict:
-
     global GLOBAL_VECTOR_STORE
-    if(not GLOBAL_VECTOR_STORE):
-        ans = "I don't have any documents uploaded yet! Please upload a PDF so I can look that up for you."
-        return {"ans" : ans , "messages" : [("ai", ans)]}
-    
     history = state.get("messages" , [])
 
     if(len(history)>1):
@@ -411,8 +403,16 @@ async def generate(state : cragstate)->dict:
     refined_string = " ".join(sentence for sentence in refined_sentences).strip()
 
     final_string = correct_string + "\n\n" + refined_string
+    if not final_string.strip() and not correct_images:
+        ans = "I couldn't find relevant information in the uploaded documents or through web search."
+        return {
+            "ans": ans,
+            "messages": [("ai", ans)]
+        }
     system_text = f"""<persona>
-    You are a Senior Research Assistant. Your responses are objective, cited, and strictly grounded in the provided context and images.
+    You are a Senior Research Assistant.
+    Your responses must be objective and grounded in the provided context and images.
+    Do not claim that information has been verified when the available context does not support it.
     </persona>
     
     <uploaded_file_directory>
@@ -463,10 +463,12 @@ graph.add_edge("Direct_Chat" , END)
 chatbot = graph.compile(checkpointer=checkpoint)
 
 from fastapi import FastAPI, UploadFile, File
+from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 import tempfile
 import os
-
+ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024  #10 MB
 app = FastAPI()
 
 class ChatRequest(BaseModel):
@@ -492,9 +494,22 @@ async def chat(request : ChatRequest):
 async def upload_documents(file : UploadFile = File(...)):
     filename = file.filename
     file_extension = Path(filename).suffix.lower() # .pdf
+    filename = file.filename or ""
+    file_extension = Path(filename).suffix.lower()
+    if file_extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF and image files are supported."
+        )
+    file_contents = await file.read(MAX_UPLOAD_SIZE + 1)
+    if len(file_contents) > MAX_UPLOAD_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="File size exceeds the 10 MB limit."
+        )
     clean_file_extension = "jpeg" if file_extension.lstrip('.') == "jpg" else file_extension.lstrip('.')
     with tempfile.NamedTemporaryFile(delete = False , suffix=file_extension) as tmp_file:
-        tmp_file.write(await file.read())
+        tmp_file.write(file_contents)
         tmp_path = tmp_file.name
     try:
         if(clean_file_extension == "pdf"):
